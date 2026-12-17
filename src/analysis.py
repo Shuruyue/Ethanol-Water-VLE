@@ -96,13 +96,22 @@ def compute_gamma_curves(x: np.ndarray, T_celsius: float, nrtl_params: NRTLParam
 
 
 def find_azeotrope(x: np.ndarray, y: np.ndarray, T_celsius: np.ndarray, tolerance: float = 0.01) -> AzeotropePoint | None:
-    """Return azeotrope point if |x-y| is within tolerance."""
+    """Return the azeotrope on a bubble-point curve, or None if the grid shows none.
+
+    An azeotrope is an interior composition with y1 = x1. The pure-component
+    ends always have y1 = x1 (and y1 - x1 is small next to them), so they never
+    count. The azeotrope is taken from a sign change of y1 - x1 between two
+    interior grid points (linear interpolation), or, for a curve that only
+    touches y1 = x1, from an interior local minimum of |y1 - x1| that is within
+    ``tolerance``. A zeotropic curve, or an azeotrope outside the grid, gives None.
+    """
     x_arr = np.asarray(x, dtype=float)
     y_arr = np.asarray(y, dtype=float)
     T_arr = np.asarray(T_celsius, dtype=float)
     diff = y_arr - x_arr
+    inner = (x_arr > 0.0) & (x_arr < 1.0)
 
-    crossing_idx = np.where(diff[:-1] * diff[1:] <= 0.0)[0]
+    crossing_idx = np.where(inner[:-1] & inner[1:] & (diff[:-1] * diff[1:] < 0.0))[0]
     if crossing_idx.size > 0:
         idx = int(crossing_idx[np.argmin(np.abs(diff[crossing_idx]))])
         x0, x1 = x_arr[idx], x_arr[idx + 1]
@@ -110,31 +119,31 @@ def find_azeotrope(x: np.ndarray, y: np.ndarray, T_celsius: np.ndarray, toleranc
         T0, T1 = T_arr[idx], T_arr[idx + 1]
         d0, d1 = diff[idx], diff[idx + 1]
 
-        if abs(d1 - d0) > 1e-15:
-            frac = -d0 / (d1 - d0)
-            frac = float(np.clip(frac, 0.0, 1.0))
-        else:
-            frac = 0.0
-
+        frac = float(np.clip(-d0 / (d1 - d0), 0.0, 1.0))  # d0 and d1 have opposite signs
         x_star = x0 + frac * (x1 - x0)
         y_star = y0 + frac * (y1 - y0)
         T_star = T0 + frac * (T1 - T0)
-        error = abs(y_star - x_star)
-        if error <= tolerance:
-            return AzeotropePoint(
-                x1=float(x_star),
-                y1=float(y_star),
-                temperature_c=float(T_star),
-                abs_error=float(error),
-            )
+        return AzeotropePoint(
+            x1=float(x_star),
+            y1=float(y_star),
+            temperature_c=float(T_star),
+            abs_error=float(abs(y_star - x_star)),
+        )
 
-    idx = int(np.argmin(np.abs(diff)))
-    error = float(abs(diff[idx]))
-    if error > tolerance:
+    # No sign change: y1 = x1 exactly at a grid point, or a curve that only touches y1 = x1.
+    mag = np.abs(diff)
+    touch_idx = [
+        i for i in range(1, mag.size - 1)
+        if inner[i] and mag[i] <= mag[i - 1] and mag[i] <= mag[i + 1]
+    ]
+    if not touch_idx:
+        return None
+    idx = min(touch_idx, key=lambda i: mag[i])
+    if mag[idx] > tolerance:
         return None
     return AzeotropePoint(
         x1=float(x_arr[idx]),
         y1=float(y_arr[idx]),
         temperature_c=float(T_arr[idx]),
-        abs_error=error,
+        abs_error=float(mag[idx]),
     )

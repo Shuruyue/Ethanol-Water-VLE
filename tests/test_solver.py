@@ -106,8 +106,8 @@ class TestTxyGeneration(unittest.TestCase):
             gamma_params=None,
             x_grid=x_grid,
         )
-        # Temperature should generally decrease as we add more ethanol
-        self.assertGreater(T[0], T[-1])
+        # Ethanol is the lighter component and an ideal solution has no azeotrope
+        self.assertTrue(np.all(np.diff(T) < 0.0))
 
 
 if __name__ == "__main__":
