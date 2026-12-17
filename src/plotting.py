@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -47,8 +48,13 @@ def _mccabe_thiele_steps(
     q: float,
     R_reflux: float,
     max_stages: int,
-) -> tuple[np.ndarray, np.ndarray, int, float, float, float, float, float]:
-    """Build McCabe-Thiele stepping path in y-x space."""
+) -> tuple[np.ndarray, np.ndarray, int, float, float, float, float, float, bool]:
+    """Build McCabe-Thiele stepping path in y-x space.
+
+    The last element is True when the steps reach the bottoms composition xB;
+    False means the stepping stopped first (``max_stages`` reached or a pinch),
+    so ``n_stages`` is not the number of stages for the separation.
+    """
     from scipy.interpolate import interp1d
 
     slope_rect, intercept_rect, slope_strip, intercept_strip, x_intersect, _ = _operating_line_params(
@@ -69,6 +75,7 @@ def _mccabe_thiele_steps(
     x_curr = xD
     y_curr = xD
     n_stages = 0
+    reached_bottoms = False
 
     for _ in range(max_stages):
         y_query = float(np.clip(y_curr, float(y_unique[0]), float(y_unique[-1])))
@@ -80,6 +87,7 @@ def _mccabe_thiele_steps(
 
         n_stages += 1
         if x_eq <= xB + 1e-8:
+            reached_bottoms = True
             break
 
         # Vertical move to operating line.
@@ -107,6 +115,7 @@ def _mccabe_thiele_steps(
         slope_strip,
         intercept_strip,
         x_intersect,
+        reached_bottoms,
     )
 
 
@@ -362,7 +371,7 @@ def plot_mccabe_thiele(
     xF: float = 0.40,
     q: float = 1.0,
     R_reflux: float = 2.0,
-    max_stages: int = 50,
+    max_stages: int = 200,
     dpi: int = 300,
 ) -> Path:
     """Save McCabe-Thiele step diagram for binary distillation.
@@ -382,12 +391,14 @@ def plot_mccabe_thiele(
     R_reflux : float
         Reflux ratio (L/D).
     max_stages : int
-        Maximum stepping stages for safety.
+        Maximum stepping stages for safety. If the steps stop before reaching
+        xB, the title says so instead of giving a stage count.
     """
     out_dir = _ensure_output_dir(output_dir)
     out_path = out_dir / "mccabe_thiele_ethanol_water.png"
 
-    stages_x, stages_y, n_stages, slope_rect, intercept_rect, slope_strip, intercept_strip, x_intersect = _mccabe_thiele_steps(
+    (stages_x, stages_y, n_stages, slope_rect, intercept_rect, slope_strip, intercept_strip, x_intersect,
+     reached_bottoms) = _mccabe_thiele_steps(
         x_nrtl=x_nrtl,
         y_nrtl=y_nrtl,
         xD=xD,
@@ -422,12 +433,20 @@ def plot_mccabe_thiele(
 
     ax.set_xlabel("liquid mole fraction x1 (ethanol)")
     ax.set_ylabel("vapor mole fraction y1 (ethanol)")
-    ax.set_title(f"McCabe-Thiele diagram ({n_stages} stages, R={R_reflux})")
+    if reached_bottoms:
+        ax.set_title(f"McCabe-Thiele diagram ({n_stages} stages, R={R_reflux})")
+    else:
+        ax.set_title(f"McCabe-Thiele diagram (xB not reached after {n_stages} stages, R={R_reflux})")
+        warnings.warn(
+            f"McCabe-Thiele steps stopped at x1 = {stages_x[-1]:.3f} before reaching xB = {xB} "
+            f"({n_stages} stages, R = {R_reflux}); the stage count is incomplete.",
+            stacklevel=2,
+        )
     ax.set_xlim(0.0, 1.0)
     ax.set_ylim(0.0, 1.0)
     ax.set_aspect("equal")
     ax.grid(alpha=0.3)
-    ax.legend(loc="lower right", fontsize=8)
+    ax.legend(loc="upper left", fontsize=8)  # lower right covers the xD label
     fig.tight_layout()
     fig.savefig(out_path, dpi=dpi, bbox_inches="tight")
     plt.close(fig)

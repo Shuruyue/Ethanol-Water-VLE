@@ -98,13 +98,13 @@ class TestNRTLModel(unittest.TestCase):
         self.assertAlmostEqual(g1, exp(ln_g1_hand), places=10)
         self.assertAlmostEqual(g2, exp(ln_g2_hand), places=10)
 
-    def test_infinite_dilution_gamma1(self):
+    def test_gamma2_tends_to_one_for_pure_water(self):
         """At x1->0, gamma2 should approach 1.0."""
         T_K = 351.15
         _, g2 = gamma_nrtl(0.001, T_K, self.nrtl)
         self.assertAlmostEqual(g2, 1.0, delta=0.01)
 
-    def test_infinite_dilution_gamma2(self):
+    def test_gamma1_tends_to_one_for_pure_ethanol(self):
         """At x1->1, gamma1 should approach 1.0."""
         T_K = 351.15
         g1, _ = gamma_nrtl(0.999, T_K, self.nrtl)
@@ -121,6 +121,17 @@ class TestNRTLModel(unittest.TestCase):
     def test_tau_value(self):
         """tau(T) = a + b/T."""
         self.assertAlmostEqual(tau_value(1.0, 100.0, 350.0), 1.0 + 100.0 / 350.0, places=10)
+
+    def test_temperature_derivative_matches_finite_difference(self):
+        """Analytic d(ln gamma_i)/dT (used for HE) equals a central difference."""
+        h = 1e-3
+        for T_K in (300.0, 351.15, 373.15):
+            for x1 in (0.05, 0.3, 0.6, 0.95):
+                _, _, d1, d2 = gamma_nrtl_binary(x1, T_K, self.nrtl, return_dln_dT=True)
+                p1, p2 = gamma_nrtl(x1, T_K + h, self.nrtl)
+                m1, m2 = gamma_nrtl(x1, T_K - h, self.nrtl)
+                self.assertAlmostEqual(float(d1), (log(p1) - log(m1)) / (2 * h), delta=1e-6 * max(1.0, abs(float(d1))) + 1e-10)
+                self.assertAlmostEqual(float(d2), (log(p2) - log(m2)) / (2 * h), delta=1e-6 * max(1.0, abs(float(d2))) + 1e-10)
 
     def test_vectorized_nrtl_matches_scalar(self):
         """Vectorized NRTL implementation should match scalar outputs."""

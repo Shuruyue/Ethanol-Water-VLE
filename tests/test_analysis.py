@@ -14,7 +14,7 @@ from analysis import (
     excess_heat_capacity,
     find_azeotrope,
 )
-from models import gamma_nrtl
+from models import NRTLParams, gamma_ideal, gamma_nrtl
 from parameter_store import load_system_parameters
 from solver import compute_txy
 
@@ -62,14 +62,14 @@ class TestExcessEnthalpy(unittest.TestCase):
         he = excess_enthalpy(0.5, self.T_K, self.nrtl)
         self.assertTrue(np.isfinite(he))
 
-    def test_stable_across_delta(self):
-        """HE should be stable across different numerical derivative step sizes."""
-        he_tight = excess_enthalpy(0.5, self.T_K, self.nrtl, delta_t=1e-4)
-        he_default = excess_enthalpy(0.5, self.T_K, self.nrtl, delta_t=1e-3)
-        he_loose = excess_enthalpy(0.5, self.T_K, self.nrtl, delta_t=1e-2)
-        # All should agree within 1%
-        self.assertAlmostEqual(he_tight, he_default, delta=abs(he_default) * 0.01 + 1.0)
-        self.assertAlmostEqual(he_default, he_loose, delta=abs(he_default) * 0.01 + 1.0)
+    def test_matches_gibbs_helmholtz_finite_difference(self):
+        """Analytic HE equals -R T^2 d(GE/RT)/dT taken by central difference of GE."""
+        h = 1e-3
+        for x1 in (0.1, 0.3, 0.5, 0.8):
+            ge_rt = lambda T: excess_gibbs_energy(x1, T, self.nrtl) / (8.314462618 * T)  # noqa: E731
+            he_fd = -8.314462618 * self.T_K**2 * (ge_rt(self.T_K + h) - ge_rt(self.T_K - h)) / (2.0 * h)
+            he = excess_enthalpy(x1, self.T_K, self.nrtl)
+            self.assertAlmostEqual(he, he_fd, delta=1e-4 * max(1.0, abs(he_fd)))
 
 
 class TestExcessHeatCapacity(unittest.TestCase):
@@ -167,6 +167,46 @@ class TestAzeotropeDetection(unittest.TestCase):
         T = np.array([90.0, 82.0, 79.0])
         azeo = find_azeotrope(x, y, T, tolerance=0.001)
         self.assertIsNone(azeo)
+
+    def _curve(self, gamma_fn, params, x_grid, pressure_kpa=101.325):
+        return compute_txy(
+            pressure_kpa=pressure_kpa,
+            component_1=self.system.component_1.antoine,
+            component_2=self.system.component_2.antoine,
+            gamma_fn=gamma_fn,
+            gamma_params=params,
+            x_grid=x_grid,
+        )
+
+    def test_ideal_solution_has_no_azeotrope(self):
+        """Near the pure-ethanol end y1 - x1 is small; that is not an azeotrope."""
+        x, y, T = self._curve(gamma_ideal, None, np.linspace(0.01, 0.99, 80))
+        self.assertLess(abs(y[-1] - x[-1]), 0.01)  # the case that used to be reported at x1 = 0.99
+        self.assertIsNone(find_azeotrope(x, y, T, tolerance=0.01))
+
+    def test_zeotropic_nrtl_has_no_azeotrope(self):
+        """A weakly non-ideal NRTL set without a y = x crossing gives None."""
+        params = NRTLParams(alpha12=0.3, alpha21=0.3, a12=0.0, b12=0.0, a21=0.5, b21=0.0)
+        x, y, T = self._curve(gamma_nrtl, params, np.linspace(0.01, 0.99, 70))
+        self.assertTrue(np.all(y > x))
+        self.assertIsNone(find_azeotrope(x, y, T, tolerance=0.01))
+
+    def test_grid_with_pure_ends(self):
+        """x1 = 0 and 1 have y1 = x1 exactly but are not azeotropes."""
+        x, y, T = self._curve(gamma_nrtl, self.system.nrtl, np.linspace(0.0, 1.0, 101))
+        azeo = find_azeotrope(x, y, T, tolerance=0.01)
+        self.assertIsNotNone(azeo)
+        self.assertAlmostEqual(azeo.x1, 0.897, delta=0.005)
+
+    def test_azeotrope_on_a_grid_point(self):
+        """y1 = x1 exactly at an interior grid point is found without a sign change."""
+        x = np.array([0.2, 0.5, 0.8])
+        y = np.array([0.4, 0.5, 0.82])
+        T = np.array([82.0, 80.0, 81.0])
+        azeo = find_azeotrope(x, y, T, tolerance=1e-6)
+        self.assertIsNotNone(azeo)
+        self.assertEqual(azeo.x1, 0.5)
+        self.assertEqual(azeo.temperature_c, 80.0)
 
     def test_interpolated_azeotrope_crossing(self):
         """Crossing between grid points should return an interpolated azeotrope."""

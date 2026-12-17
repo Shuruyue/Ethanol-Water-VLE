@@ -151,7 +151,6 @@ def verify_nrtl_formula():
     # Cross-validate with upstream thermo (using same tau/alpha)
     print("\n  Cross-validation with upstream NRTL_gammas_binaries:")
     try:
-        sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
         from thermo.nrtl import NRTL_gammas_binaries
         upstream_gammas = NRTL_gammas_binaries(
             [x1, x2], tau12, tau21, nrtl.alpha12, nrtl.alpha21
@@ -267,12 +266,13 @@ def verify_excess_properties():
     ge_hand = 8.314462618 * T_K * (0.5 * log(g1) + 0.5 * log(g2))
     check("GE vs RT(x1*lnγ1+x2*lnγ2)", ge_05, ge_hand, rtol=1e-10)
 
-    # HE sign: ethanol-water mixing is generally exothermic at dilute,
-    # but can be endothermic at moderate concentrations
+    # HE sign: ethanol-water mixing is exothermic on the water-rich side and
+    # turns slightly endothermic at high ethanol content near 78 °C.
     he_05 = excess_enthalpy(0.5, T_K, nrtl)
     print(f"  HE(x1=0.5, T=78.2°C) = {he_05:.2f} J/mol")
-    # Literature: HE for ethanol-water at equimolar ~25°C is ~-700 to -900 J/mol (exothermic)
-    # At 78°C the behavior may differ, but should be finite
+    # Calorimetry at 25 °C (Larkin 1975; Ott et al. 1986, cited in report2026/):
+    # minimum about -775 J/mol at x1 ≈ 0.17; the equimolar value is smaller in
+    # magnitude. These VLE-regressed NRTL parameters underpredict it (see report2026/).
     check("HE is finite", np.isfinite(he_05), True)
 
     # CPE check: should be finite
@@ -280,11 +280,13 @@ def verify_excess_properties():
     print(f"  CPE(x1=0.5, T=78.2°C) = {cpe_05:.4f} J/(mol·K)")
     check("CPE is finite", np.isfinite(cpe_05), True)
 
-    # Numerical derivative precision test: compare HE with tighter delta
-    he_tight = excess_enthalpy(0.5, T_K, nrtl, delta_t=1e-4)
-    he_loose = excess_enthalpy(0.5, T_K, nrtl, delta_t=1e-2)
-    print(f"  HE(delta=1e-4)={he_tight:.4f}, HE(delta=1e-3)={he_05:.4f}, HE(delta=1e-2)={he_loose:.4f}")
-    check("HE stable across delta_t", he_tight, he_05, rtol=0.01)
+    # Gibbs-Helmholtz check: the analytic HE equals -R T^2 d(GE/RT)/dT taken by
+    # central difference of GE (the delta_t argument of excess_enthalpy is unused).
+    h = 1e-3
+    ge_rt = lambda T: excess_gibbs_energy(0.5, T, nrtl) / (8.314462618 * T)  # noqa: E731
+    he_fd = -8.314462618 * T_K**2 * (ge_rt(T_K + h) - ge_rt(T_K - h)) / (2.0 * h)
+    print(f"  HE analytic={he_05:.4f}, HE from d(GE/RT)/dT={he_fd:.4f}")
+    check("HE vs -RT^2 d(GE/RT)/dT", he_05, he_fd, rtol=1e-4)
 
 
 # ── 1.5 Azeotrope Verification ─────────────────────────────────────────────

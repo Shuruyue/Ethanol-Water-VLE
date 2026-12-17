@@ -17,7 +17,7 @@ from profiles import build_isothermal_profile, build_pressure_sensitivity_profil
 def _write_csv(path: Path, header: list[str], rows: list[list[float | str]]) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.writer(handle)
+        writer = csv.writer(handle, lineterminator="\n")  # same file on Windows and Linux
         writer.writerow(header)
         writer.writerows(rows)
     return path

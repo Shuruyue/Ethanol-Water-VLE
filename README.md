@@ -73,7 +73,7 @@ streamlit run src/interactive_app.py       # dashboard: pressure, temperature, N
 ## Validation
 
 ```bash
-pytest -q tests                                  # 47 tests of src/, including validation against the measured data
+pytest -q tests                                  # 53 tests of src/, including validation against the measured data
 python tests/verify_scientific_correctness.py    # 22 scientific checks (optional cross-check with `pip install thermo`)
 cd report2026/calc && pytest -q test_core.py     # 13 tests: Gibbs–Helmholtz, pure-component limits, azeotrope vs experiment
 ```
