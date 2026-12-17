@@ -102,7 +102,7 @@
 （姓名）\quad（學號）\\
 （姓名）\quad（學號）}
 \newcommand{\Instructor}{Prof.\ Chi-Wei Lan}
-\newcommand{\ReportDate}{\today}
+\newcommand{\ReportDate}{{\year=2026 \month=10 \day=30 \today}}% submission date; a bare \today would restamp every rebuild
 
 \input{numbers.tex}
 
@@ -292,7 +292,7 @@ NRTL（Aspen/DDB） & \naadTNL & \nmaxTNL & \naadyNL & \nmaxyNL & $x_1=\nxAz$，
 \paragraph{若用理想模型，工程上會產生的誤判。}
 \begin{enumerate}[leftmargin=1.6em]
 \item \textbf{誤以為可直接蒸出高純度乙醇}：理想模型沒有共沸點，宣稱 99.5\,mol\% 只需 $R_{\min}=\nRminIdNinetyNine$；實際上常壓精餾的上限是 $x_1=\nxAz$——這就是「預期的相分離沒有發生」。
-\item \textbf{能耗被系統性高估}：稀端 $\alpha_{12}$ 被低估（2.3 vs \nalphaMax），$R_{\min}$ 被高估為 \nRminId（真實 \nRminNl），再沸器負荷高估 \nQBratio{} 倍（Part IV）。
+\item \textbf{能耗被系統性高估}：稀端 $\alpha_{12}$ 被低估（\nalphaIdLo{} vs \nalphaMax），$R_{\min}$ 被高估為 \nRminId（真實 \nRminNl），再沸器負荷高估 \nQBratio{} 倍（Part IV）。
 \item \textbf{板數配置錯誤}：理想模型的夾點在進料，真實夾點是塔頂附近 $x\approx\npinchNl$ 的切點；理想設計把大部分板放在提餾段，精餾段嚴重不足。
 \item \textbf{溫度設定點錯誤}：同組成下泡點最多差 \ndTmax\,K；把理想設計的塔放在真實相平衡下，板溫與設計值最多相差 \nTshiftMax\,K（附錄 E），控制器會持續「追錯目標」。
 \end{enumerate}
